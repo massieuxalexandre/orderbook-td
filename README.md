@@ -160,6 +160,33 @@ pub enum Update {
 }
 ```
 
+## Our Implementation & Results
+
+### What We Did
+
+We started from a standard `BTreeMap` and improved the order book step by step:
+
+1. **Flat Array (`Vec<Quantity>`) instead of `BTreeMap`**: We store quantities directly by price index for prices from `0` to `999,999` (`MAX_PRICE = 1_000_000`). This gives fast O(1) reads and updates in CPU cache instead of tree lookups.
+2. **Cached Best Prices (`best_bid` and `best_ask`)**: We keep `best_bid`, `best_ask`, total quantities, and level counts directly in the struct as `Option<Price>` / `u64`, so `get_best_bid`, `get_best_ask`, `get_spread`, and `get_total_quantity` run in O(1).
+3. **Safe Edge Cases (`BTreeMap` fallback)**: Prices outside `0..1_000_000` (such as negative or very large prices) fall back to a `BTreeMap` so nothing panics or overflows, and price `0` works cleanly.
+4. **Full Trait Support & Tests**: Implemented `get_top_levels` and `get_total_quantity`, and added unit tests for price `0`, negative prices, overflow prices, and top-level ordering.
+5. **Other Branch Explored (`hierarchicalbitmap`)**: We also built a 3-level hierarchical bitmap branch (`hierarchicalbitmap`) to keep best-price updates on removal in strict O(1) without linear scanning.
+
+### Benchmark Results (`cargo run --release`, 100,000 operations)
+
+Measured on MacBook (`vec-upgrade` merged into `main`, two runs):
+
+| Metric | Run 1 | Run 2 |
+| :--- | ---: | ---: |
+| **Update Average** | 0.661 ns | 0.869 ns |
+| **Update P50** | 0.625 ns | 0.708 ns |
+| **Update P95** | 0.834 ns | 1.542 ns |
+| **Update P99** | 0.958 ns | 3.041 ns |
+| **Get Best Bid** | 0.258 ns | 0.272 ns |
+| **Get Best Ask** | 0.259 ns | 0.272 ns |
+| **Get Spread** | 0.261 ns | 0.273 ns |
+| **Random Reads** | 0.267 ns | 0.274 ns |
+
 ## Contributing
 
 This is a competitive programming challenge. May the fastest implementation win!
